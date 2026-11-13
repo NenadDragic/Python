@@ -3,9 +3,14 @@ import shutil
 import hashlib
 from tqdm import tqdm
 
-def sanitize_path(path):
-    """Sanitize file paths to remove invalid characters."""
-    return path.replace(":", "_").replace("\\", "_").replace("/", "_")
+def sanitize_name(name):
+    """Sanitize ONE file or folder name (not a whole path) so it is valid on any target.
+
+    Only a single path component may be passed in. Earlier this function was called on the
+    complete destination path and replaced every "/" in it, so "/home/user/Temp/sub" became
+    a folder called "_home_user_Temp_sub" in the current working directory.
+    """
+    return name.replace(":", "_").replace("\\", "_").replace("/", "_")
 
 def calculate_checksum(file_path):
     hash_sha256 = hashlib.sha256()
@@ -26,14 +31,17 @@ def copy_files_with_extension(source_folder, destination_folder, extension_filte
 
     with tqdm(total=len(files_to_copy), desc="Copying files", unit="file") as pbar:
         for root, file in files_to_copy:
+            destination_file_path = None
             try:
                 source_file_path = os.path.join(root, file)
                 relative_path = os.path.relpath(root, source_folder)
-                destination_subfolder = os.path.join(destination_folder, relative_path)
+                # Sanitize each folder name on its own, then build the path below the destination
+                safe_parts = [sanitize_name(part) for part in relative_path.split(os.sep)
+                              if part not in ("", ".")]
+                destination_subfolder = os.path.join(destination_folder, *safe_parts)
 
-                # Sanitize paths
-                file = sanitize_path(file)
-                destination_subfolder = sanitize_path(destination_subfolder)
+                # Sanitize the file name only - the folder path was handled above
+                file = sanitize_name(file)
 
                 # Debug: Log file paths
                 print(f"Processing file: {file}")
